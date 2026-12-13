@@ -5,6 +5,7 @@ import Hours from '@/components/Hours.astro';
 import Calendar from '@/components/Calendar.astro';
 import NewsList from '@/components/NewsList.astro';
 import SurgeryCards from '@/components/SurgeryCards.astro';
+import InstagramFeed from '@/components/InstagramFeed.astro';
 import { clinic } from '@/lib/site';
 import { getNews, getColumns } from '@/lib/content';
 import { formatDate } from '@/lib/site';
@@ -124,6 +125,7 @@ const columns = await getColumns({ limit: 1 });
         <a class="more" href={clinic.links.instagram} target="_blank" rel="noopener">@iida_eye_clinic</a>
       </div>
       <p>工事の進捗や院内の日常など、医院の「今」はInstagramで発信しています。</p>
+      <InstagramFeed />
       <a class="btn" href={clinic.links.instagram} target="_blank" rel="noopener">Instagramを見る</a>
     </div>
   </div>

@@ -23,3 +23,8 @@ Thumbs.db
 # logs
 *.log
 pnpm-debug.log*
+
+# wrangler のローカル用シークレット (Instagram トークンなど)
+.dev.vars
+.dev.vars.*
+.wrangler/

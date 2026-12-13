@@ -6,6 +6,7 @@
 - ホスティング: **Cloudflare Workers 静的アセット** (main へ push で自動デプロイ)。仮URL: https://iida-eye-clinic-web.winter-silence-cb11.workers.dev
 - お知らせ: FileMaker から GitHub へ push ([docs/filemaker-push.md](docs/filemaker-push.md))
 - 診療状況・休診カレンダー: 既存システムの API をブラウザから取得 ([docs/status-api.md](docs/status-api.md))
+- Instagram フィード: 小さな Worker が1時間ごとに取得して KV に保存し、`/api/instagram` で返す ([docs/instagram.md](docs/instagram.md))
 - デザイン: `design/tokens.json` を正とする ([デザインシステム](https://claude.ai/artifact/VPk3LSdxqiG9UoPHErwQeW))
 
 ## 関連資料 (claude.ai アーティファクト。オーナーのアカウントで開く)
@@ -27,6 +28,7 @@ pnpm dev        # http://localhost:4321
 pnpm build      # dist/ に出力
 pnpm preview    # dist/ を確認
 pnpm check      # 型・テンプレートの検査
+pnpm test       # Worker (Instagram フィード) の単体テスト
 ```
 
 Node 22.12 以上、pnpm 10。`pnpm dev` / `pnpm build` の前に `scripts/build-tokens.mjs` が走り、`design/tokens.json` から `src/styles/tokens.css` (CSS変数と `.t-*` クラス) を生成する。`tokens.css` は生成物なので編集しない。
@@ -47,13 +49,15 @@ src/
   content/column/*.md     コラム (医師が Markdown で執筆)
   layouts/Base.astro      全ページ共通 (head/OGP/構造化データ/ヘッダー/フッター/モバイルCTA)
   layouts/Page.astro      下層ページの型 (パンくず/タイトル/目次/CTA)
-  components/             Header, Footer, MobileBar, Hours, ClinicStatus, Calendar, NewsList, SurgeryCards, Cta
+  components/             Header, Footer, MobileBar, Hours, ClinicStatus, Calendar, NewsList, SurgeryCards, InstagramFeed, Cta
+  worker/                 Cloudflare Worker (/api/instagram と cron だけ。サイト本体は静的配信のまま)
   pages/                  ルーティング (/, /surgery, /news, /column, /en, 404)
   styles/base.css         リセット・共通部品 (.btn .card .heading .rule-list など)
 public/
   logo/*.svg              ロゴ (縦組み・シンボル・文字)
   images/                 写真 (exterior.jpg は仮写真。プロ撮影後に差し替え)
   _redirects / _headers   リダイレクト・レスポンスヘッダー (Workers 静的アセットが読む)
+tests/                    Worker の単体テスト (pnpm test)
 docs/                     連携仕様
 ```
 
@@ -70,7 +74,8 @@ Cloudflare は Pages を Workers に統合しているため、Workers の静的
 1. Cloudflare ダッシュボード → Workers & Pages → Create → Import a repository → このリポジトリ
 2. Build command `pnpm run build`、Deploy command `npx wrangler deploy` (既定のまま)
 3. Advanced settings → Build variables に `SITE_URL` (仮URLで公開している間は `https://iida-eye-clinic-web.<account>.workers.dev`。本番ドメイン切替時に削除)、`PUBLIC_STATUS_API_URL`、`PUBLIC_CALENDAR_API_URL`、`PUBLIC_CF_ANALYTICS_TOKEN` (任意)。Node は `.node-version` (22) が使われる
-4. まず `iida-eye-clinic-web.<account>.workers.dev` の仮URLで確認。DNS の引き継ぎ完了後に Custom domain で `iida-eye-clinic.jp` を追加
+4. Settings → Variables and Secrets に、シークレット `INSTAGRAM_TOKEN` を登録する ([docs/instagram.md](docs/instagram.md))。Build variables ではない
+5. まず `iida-eye-clinic-web.<account>.workers.dev` の仮URLで確認。DNS の引き継ぎ完了後に Custom domain で `iida-eye-clinic.jp` を追加
 
 main 以外のブランチへの push はプレビューURLが発行される (Enable Preview builds)。手元から `pnpm exec wrangler deploy --dry-run` で設定を検証できる。
 
