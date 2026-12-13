@@ -1,0 +1,97 @@
+---
+/**
+ * トップページの Instagram 欄の投稿サムネイル (見出し・紹介文・ボタンは index.astro 側)。
+ * 最新の投稿 (最大6件) を /api/instagram (src/worker/instagram.ts) から取得してサムネイルで並べる。
+ * 取得できない場合 (開発サーバー・トークン未設定・API障害) は何も表示せず、紹介文とボタンだけの表示のまま。
+ * 医療広告ガイドラインへの配慮から、キャプション (投稿の本文) は表示しない。
+ */
+---
+
+<ul class="ig-grid" data-instagram-grid hidden aria-label="Instagramの最新の投稿"></ul>
+
+<script>
+  type Item = { id: string; permalink: string; image: string; type: string; timestamp: string };
+
+  const grid = document.querySelector<HTMLUListElement>('[data-instagram-grid]');
+  if (grid) {
+    fetch('/api/instagram')
+      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+      .then((feed: { items?: Item[] }) => {
+        const items = (feed.items ?? []).filter((i) => /^https:\/\//.test(i.image) && /^https:\/\/www\.instagram\.com\//.test(i.permalink));
+        if (items.length === 0) return;
+        for (const item of items) {
+          const d = new Date(item.timestamp);
+          const date = isNaN(d.getTime()) ? '' : `${d.getFullYear()}年${d.getMonth() + 1}月${d.getDate()}日`;
+          const li = document.createElement('li');
+          const a = document.createElement('a');
+          a.href = item.permalink;
+          a.target = '_blank';
+          a.rel = 'noopener';
+          const img = document.createElement('img');
+          img.src = item.image;
+          img.alt = `Instagramの投稿${date ? `（${date}）` : ''}`;
+          img.loading = 'lazy';
+          img.decoding = 'async';
+          img.referrerPolicy = 'no-referrer';
+          img.width = 320;
+          img.height = 320;
+          // 画像の期限切れなどで読めないときは、その枠ごと消す
+          img.addEventListener('error', () => li.remove());
+          a.append(img);
+          if (item.type === 'VIDEO') {
+            const badge = document.createElement('span');
+            badge.className = 'ig-grid__badge';
+            badge.textContent = '動画';
+            a.append(badge);
+          }
+          li.append(a);
+          grid.append(li);
+        }
+        grid.hidden = false;
+      })
+      .catch(() => {
+        /* 紹介文とボタンだけの表示のまま */
+      });
+  }
+</script>
+
+<!-- li / a / img はスクリプトで作るため、スコープなしのスタイルにする (クラス名は ig-grid で始める) -->
+<style is:global>
+  .ig-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: var(--space-2);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .ig-grid[hidden] {
+    display: none;
+  }
+  .ig-grid a {
+    position: relative;
+    display: block;
+    aspect-ratio: 1;
+    overflow: hidden;
+    border: var(--border-hair) solid var(--line-200);
+    border-radius: var(--radius-sm);
+    background: var(--surface-000);
+  }
+  .ig-grid img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .ig-grid__badge {
+    position: absolute;
+    right: var(--space-1);
+    bottom: var(--space-1);
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--navy-700);
+    color: var(--surface-000);
+    font-size: 0.75rem;
+    line-height: 1.6;
+  }
+</style>

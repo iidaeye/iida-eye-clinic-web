@@ -14,7 +14,8 @@
     "build": "pnpm tokens && astro build",
     "preview": "astro preview",
     "check": "pnpm tokens && astro check",
-    "astro": "astro"
+    "astro": "astro",
+    "test": "node --experimental-strip-types --test tests/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.4",

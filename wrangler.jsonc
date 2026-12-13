@@ -1,9 +1,11 @@
 {
   // Cloudflare Workers (静的アセット配信) の設定
-  // Worker スクリプトは持たず、Astro が生成した dist/ をそのまま配信する
+  // サイト本体は Astro が生成した dist/ をそのまま配信する。
+  // Worker スクリプト (src/worker/index.ts) が処理するのは /api/* と定期実行 (Instagram フィードの取得) だけ
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "iida-eye-clinic-web",
   "compatibility_date": "2026-10-11",
+  "main": "./src/worker/index.ts",
   // 仮URL (https://iida-eye-clinic-web.<account>.workers.dev) を常に有効にする。
   // 本番ドメイン切替後も検証用に残す
   "workers_dev": true,
@@ -11,10 +13,28 @@
   "preview_urls": true,
   "assets": {
     "directory": "./dist",
+    "binding": "ASSETS",
+    // /api/* だけ Worker を先に通す。それ以外は Worker を起動せず静的ファイルを返す
+    "run_worker_first": ["/api/*"],
     // /news のような拡張子なしURLに news.html を返す (astro.config の build.format: 'file' と対応)
     "html_handling": "auto-trailing-slash",
     // 該当ファイルがない場合は dist/404.html を 404 ステータスで返す
     "not_found_handling": "404-page"
+  },
+  // Instagram の投稿一覧とトークンの保存先。id を書かなくても初回デプロイ時に自動で作成される
+  // (自動作成されない場合は docs/instagram.md の手順で作成し、id を追記する)
+  "kv_namespaces": [{ "binding": "INSTAGRAM_KV" }],
+  // 1時間ごとに Instagram の投稿を取得する (UTC 毎時5分)
+  "triggers": { "crons": ["5 * * * *"] },
+  // 表示しない投稿 (投稿URL https://www.instagram.com/p/XXXX/ の XXXX) をカンマ区切りで。
+  // トークン (INSTAGRAM_TOKEN) はここに書かず、Cloudflare ダッシュボードのシークレットに登録する
+  "vars": { "INSTAGRAM_EXCLUDE": "" },
+  // プレビュー (main 以外のブランチ。wrangler preview) の設定。プレビューは本番の設定を引き継がない。
+  // - KV は割り当てない (Worker はメモリで代用し、アクセス時に Instagram から取得する)
+  // - cron はプレビューでは動かない
+  // - トークンは Settings → Variables and secrets の「Previews Base」に別途登録する (docs/instagram.md)
+  "previews": {
+    "vars": { "INSTAGRAM_EXCLUDE": "" }
   },
   // ビルドログやリクエストの観測 (無料枠内)
   "observability": { "enabled": true }
