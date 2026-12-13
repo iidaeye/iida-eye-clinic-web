@@ -29,6 +29,13 @@
   // 表示しない投稿 (投稿URL https://www.instagram.com/p/XXXX/ の XXXX) をカンマ区切りで。
   // トークン (INSTAGRAM_TOKEN) はここに書かず、Cloudflare ダッシュボードのシークレットに登録する
   "vars": { "INSTAGRAM_EXCLUDE": "" },
+  // プレビュー (main 以外のブランチ。wrangler preview) の設定。プレビューは本番の設定を引き継がない。
+  // - KV は割り当てない (Worker はメモリで代用し、アクセス時に Instagram から取得する)
+  // - cron はプレビューでは動かない
+  // - トークンは Settings → Variables and secrets の「Previews Base」に別途登録する (docs/instagram.md)
+  "previews": {
+    "vars": { "INSTAGRAM_EXCLUDE": "" }
+  },
   // ビルドログやリクエストの観測 (無料枠内)
   "observability": { "enabled": true }
 }

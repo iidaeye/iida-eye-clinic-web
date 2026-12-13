@@ -189,3 +189,15 @@ test('/api/instagram: キャッシュが空なら (初回・プレビュー) そ
   assert.equal(res.status, 200);
   assert.equal((await res.json()).items.length, 2);
 });
+
+test('KV がない環境 (プレビュー) でも取得して返す', async () => {
+  route((u) => u.pathname === '/1/media', () => [200, { data: [media(1)] }]);
+  const env = { INSTAGRAM_TOKEN: 'EAAx', INSTAGRAM_USER_ID: '1' };
+  const res = await handleInstagramApi(env, () => {});
+  assert.equal(res.status, 200);
+  assert.equal((await res.json()).items.length, 1);
+  // 2回目はメモリのキャッシュから返し、API を呼ばない
+  calls = [];
+  await handleInstagramApi(env, () => {});
+  assert.equal(calls.length, 0);
+});

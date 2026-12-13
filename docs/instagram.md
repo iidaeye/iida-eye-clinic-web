@@ -12,7 +12,8 @@
 
 - サイト本体は今まで通り `dist/` の静的配信。Worker が動くのは `/api/*` と cron だけ (`wrangler.jsonc` の `run_worker_first` / `triggers`)
 - 閲覧者のアクセスが Instagram API に直接届くことはない。トークンもブラウザには渡らない
-- KV が空のとき (初回・プレビュー環境では cron が動かない) は、`/api/instagram` へのアクセス時にその場で取得する。KV の内容が1時間より古ければ、それを返したうえで裏で取り直す
+- プレビュー (main 以外のブランチ) には KV を割り当てない。Worker はメモリで代用し、アクセス時に取得する。cron もプレビューでは動かない
+- KV が空のとき (初回・プレビュー) は、`/api/instagram` へのアクセス時にその場で取得する。KV の内容が1時間より古ければ、それを返したうえで裏で取り直す
 - 取得できないとき (トークン未設定・API障害・開発サーバー) は、紹介文と「Instagramを見る」ボタンだけの表示になる
 - **キャプション (投稿の本文) は表示しない**。サイトに載せた時点で医療広告ガイドラインの対象になりうるため、画像とリンクのみ。過去の投稿で載せたくないものは「投稿を除外する」で外す
 - 画像は Instagram の配信サーバー (CDN) から直接読み込む。画像URLには期限があるため、1時間ごとの取得で更新している
@@ -38,9 +39,11 @@
 2. **Settings** → **Variables and Secrets** → **+ Add**
 3. Type: **Secret**、Variable name: `INSTAGRAM_TOKEN`、Value: トークンを貼り付け → **Deploy**
 
+4. 同じ画面の切り替えで **Previews Base** を選び、同じく Secret `INSTAGRAM_TOKEN` を登録する (プレビューは本番のシークレットを引き継がないため。プレビューURLで確認しないなら不要)
+
 注意: 「Build」設定の **Build variables** (SITE_URL などを入れている場所) ではない。ビルド時ではなく、実行時に Worker が読むシークレットに登録する。
 
-手元のターミナルから登録する場合は `pnpm exec wrangler secret put INSTAGRAM_TOKEN` (入力は画面に表示されない)。
+手元のターミナルから登録する場合は `pnpm exec wrangler secret put INSTAGRAM_TOKEN` (本番)、`pnpm exec wrangler preview base-config secret put INSTAGRAM_TOKEN` (Previews Base)。入力は画面に表示されない。
 
 ### 2. KV (保存領域) を確認する
 
@@ -56,7 +59,7 @@
 2. トップページの Instagram 欄に、最新の投稿が6件並ぶ。タップすると Instagram の投稿が開く
 3. スマホ幅でも3列で並ぶ
 
-プレビューURL (main 以外のブランチ) で確認する場合: シークレットを登録した **後に** プレビューのビルドが行われている必要がある。登録前のビルドしかない場合は、Cloudflare の Deployments 画面から該当ビルドを **Retry** する。
+プレビューURL (main 以外のブランチ) で確認する場合: プレビューは作成された時点の「Previews Base」のシークレットを受け取る。Previews Base に登録する **前に** 作られたプレビューにはトークンが入らないため、その場合は `pnpm exec wrangler preview secret put INSTAGRAM_TOKEN --name <ブランチ名>` でそのプレビューに登録する。
 
 ## 運用
 

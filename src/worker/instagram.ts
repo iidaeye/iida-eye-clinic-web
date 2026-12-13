@@ -21,7 +21,8 @@ export interface KV {
 }
 
 export interface InstagramEnv {
-  INSTAGRAM_KV: KV;
+  /** 本番のみ。プレビュー (wrangler preview) には KV を割り当てないため、その場合はメモリで代用する */
+  INSTAGRAM_KV?: KV;
   /** シークレット。院長が Cloudflare ダッシュボードで登録する */
   INSTAGRAM_TOKEN?: string;
   /** Instagram ビジネスアカウントのID (任意)。EAA トークンで自動判定できないときだけ設定する */
@@ -76,6 +77,14 @@ export function tokenKind(token: string): TokenKind {
   return token.startsWith('IG') ? 'instagram' : 'facebook';
 }
 
+/** KV がない環境 (プレビュー) 用。Worker のインスタンスが生きている間だけ保持する */
+const memory = new Map<string, string>();
+const memoryKV: KV = {
+  get: async (k) => memory.get(k) ?? null,
+  put: async (k, v) => void memory.set(k, v),
+};
+const kv = (env: InstagramEnv): KV => env.INSTAGRAM_KV ?? memoryKV;
+
 async function sha256(text: string): Promise<string> {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
@@ -86,7 +95,7 @@ export async function currentToken(env: InstagramEnv, now: number): Promise<Toke
   const secret = env.INSTAGRAM_TOKEN?.trim();
   if (!secret) return null;
   const source = await sha256(secret);
-  const raw = await env.INSTAGRAM_KV.get(TOKEN_KEY);
+  const raw = await kv(env).get(TOKEN_KEY);
   if (raw) {
     try {
       const rec = JSON.parse(raw) as TokenRecord;
@@ -97,7 +106,7 @@ export async function currentToken(env: InstagramEnv, now: number): Promise<Toke
   }
   // 新しく登録されたシークレット: 発行直後とみなす (24時間以内は延長できないため)
   const rec: TokenRecord = { token: secret, refreshedAt: now, attemptedAt: now, source };
-  await env.INSTAGRAM_KV.put(TOKEN_KEY, JSON.stringify(rec));
+  await kv(env).put(TOKEN_KEY, JSON.stringify(rec));
   return rec;
 }
 
@@ -120,14 +129,14 @@ export async function maybeRefreshToken(
     const body = (await res.json()) as { access_token?: string; expires_in?: number; error?: { message?: string } };
     if (!res.ok || !body.access_token) throw new Error(body.error?.message ?? `HTTP ${res.status}`);
     const next: TokenRecord = { ...rec, token: body.access_token, refreshedAt: now, attemptedAt: now };
-    await env.INSTAGRAM_KV.put(TOKEN_KEY, JSON.stringify(next));
+    await kv(env).put(TOKEN_KEY, JSON.stringify(next));
     console.log(`instagram: token refreshed (expires in ${Math.round((body.expires_in ?? 0) / 86400)} days)`);
     return next;
   } catch (e) {
     const age = Math.floor((now - rec.refreshedAt) / DAY);
     console.error(`instagram: token refresh failed (token age ${age} days): ${e instanceof Error ? e.message : e}`);
     const next = { ...rec, attemptedAt: now };
-    await env.INSTAGRAM_KV.put(TOKEN_KEY, JSON.stringify(next));
+    await kv(env).put(TOKEN_KEY, JSON.stringify(next));
     return next;
   }
 }
@@ -148,7 +157,7 @@ export async function resolveIgUserId(env: InstagramEnv, rec: TokenRecord): Prom
   const fixed = env.INSTAGRAM_USER_ID?.trim();
   if (fixed) return fixed;
 
-  const cached = await env.INSTAGRAM_KV.get(IG_USER_KEY);
+  const cached = await kv(env).get(IG_USER_KEY);
   if (cached) {
     try {
       const c = JSON.parse(cached) as { id: string; source: string };
@@ -175,7 +184,7 @@ export async function resolveIgUserId(env: InstagramEnv, rec: TokenRecord): Prom
     id = pages.find((p: any) => p?.instagram_business_account?.id)?.instagram_business_account.id;
   }
   if (!id) throw new Error('instagram: Instagram business account not found for this token (set INSTAGRAM_USER_ID)');
-  await env.INSTAGRAM_KV.put(IG_USER_KEY, JSON.stringify({ id, source: rec.source }));
+  await kv(env).put(IG_USER_KEY, JSON.stringify({ id, source: rec.source }));
   return id;
 }
 
@@ -223,13 +232,13 @@ export async function updateFeed(env: InstagramEnv, now = Date.now()): Promise<F
   }
   if (!Array.isArray(body.data)) throw new Error('instagram: media fetch failed: no data');
   const feed: Feed = { items: toFeedItems(body.data, env.INSTAGRAM_EXCLUDE), fetchedAt: new Date(now).toISOString() };
-  await env.INSTAGRAM_KV.put(FEED_KEY, JSON.stringify(feed));
+  await kv(env).put(FEED_KEY, JSON.stringify(feed));
   return feed;
 }
 
 /** KV の投稿一覧を読む */
 export async function readFeed(env: InstagramEnv): Promise<Feed | null> {
-  const raw = await env.INSTAGRAM_KV.get(FEED_KEY);
+  const raw = await kv(env).get(FEED_KEY);
   if (!raw) return null;
   try {
     return JSON.parse(raw) as Feed;
